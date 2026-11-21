@@ -270,13 +270,25 @@ const destroySessionsFor = async (user) => {
  * Refuses a deactivated account, and destroys the session the login just
  * created so the refusal is not merely advisory.
  */
+const DEACTIVATED_MESSAGE = 'This account has been deactivated. Contact your organization administrator.';
+
 const rejectIfDeactivated = async (result) => {
   if (result.get('deactivated') !== true) return result;
   await destroySessionsFor(result);
-  throw new Error(
-    'This account has been deactivated. Contact your organization administrator.',
-  );
+  throw new Error(DEACTIVATED_MESSAGE);
 };
+
+/**
+ * Every sign-in, however it arrives (the signin function above, a client's
+ * Parse.User.logIn, or the REST login endpoint), passes through here before a
+ * session is created. A deactivated account is refused, so no session exists.
+ */
+Parse.Cloud.beforeLogin((request) => {
+  const { object: user } = request;
+  if (user && user.get('deactivated') === true) {
+    throw new Parse.Error(Parse.Error.OPERATION_FORBIDDEN, DEACTIVATED_MESSAGE);
+  }
+});
 
 /** ******************************************
 SET USER ACTIVE

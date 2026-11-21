@@ -315,6 +315,17 @@ describe('deactivating a user actually removes access', () => {
     expect(await sessions.count({ useMasterKey: true })).toEqual(0);
   });
 
+  it('refuses a direct logIn too, the way both apps sign in, and leaves no session', async () => {
+    // Manage and Collect sign in with Parse.User.logIn rather than the
+    // signin cloud function, so the refusal has to hold for logIn itself.
+    await expect(Parse.User.logIn(PHONE, 'pw')).rejects.toThrow(/deactivated/i);
+
+    const user = await userFor(PHONE);
+    const sessions = new Parse.Query('_Session');
+    sessions.equalTo('user', user);
+    expect(await sessions.count({ useMasterKey: true })).toEqual(0);
+  });
+
   it('restores access when reactivated', async () => {
     const user = await userFor(PHONE);
     await cloudFunctions.setUserActive({ userId: user.id, active: true });
