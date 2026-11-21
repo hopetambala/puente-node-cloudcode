@@ -473,7 +473,14 @@ Parse.Cloud.define('currentUser', () => {
   return null;
 });
 
+// Deleting an account is an operator action. Checked in the handler rather
+// than with a { requireMaster } validator, which older Parse Server versions
+// ignore without error.
 Parse.Cloud.define('deleteUser', (request) => new Promise((resolve, reject) => {
+  if (!request.master) {
+    reject(new Error('deleteUser requires the master key'));
+    return;
+  }
   const { userId } = request.params;
   const user = new Parse.User();
   user.set('id', userId);

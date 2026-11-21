@@ -365,3 +365,43 @@ describe('a failed sign-in rejects cleanly', () => {
     })).rejects.toBeDefined();
   });
 });
+
+describe('deleting an account is an operator action', () => {
+  const PHONE = '9200000001';
+
+  beforeAll(async () => {
+    await cloudFunctions.createOrganization({
+      name: 'delete-co', shortCode: 'delete-co', aliases: [], active: true,
+    });
+    await cloudFunctions.signup({
+      firstname: 'To',
+      lastname: 'Keep',
+      password: 'pw',
+      email: '',
+      phonenumber: PHONE,
+      organization: 'delete-co',
+    });
+  });
+
+  const userFor = async (username) => {
+    const q = new Parse.Query(Parse.User);
+    q.equalTo('username', username);
+    return q.first({ useMasterKey: true });
+  };
+
+  it('requires the master key, and leaves the account in place without it', async () => {
+    const user = await userFor(PHONE);
+
+    await expect(cloudFunctions.deleteUserUnprivileged({ userId: user.id }))
+      .rejects.toThrow(/master key/i);
+    expect(await userFor(PHONE)).toBeDefined();
+  });
+
+  it('deletes the account with the master key', async () => {
+    const user = await userFor(PHONE);
+
+    await cloudFunctions.deleteUser({ userId: user.id });
+
+    expect(await userFor(PHONE)).toBeUndefined();
+  });
+});

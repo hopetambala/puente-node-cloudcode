@@ -59,9 +59,12 @@ const cloudFunctions = {
   forgotPassword: (params) => Parse.Cloud
     .run('forgotPassword', params)
     .then((response) => response),
+  // Deleting an account is an operator action: test cleanup uses the master key.
   deleteUser: (params) => Parse.Cloud
-    .run('deleteUser', params)
+    .run('deleteUser', params, { useMasterKey: true })
     .then((response) => response),
+  deleteUserUnprivileged: (params) => Parse.Cloud
+    .run('deleteUser', params),
   createAdminRole: () => Parse.Cloud
     .run('createAdminRole')
     .then((response) => response),
