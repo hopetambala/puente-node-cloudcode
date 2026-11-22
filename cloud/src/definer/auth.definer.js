@@ -214,7 +214,12 @@ Parse.Cloud.define('signup', (request) => new Promise((resolve, reject) => {
             Parse, user: result, purpose: VERIFY_PURPOSE,
           });
         }
-        await services.Messaging.TextEmailMessaging.sendMessage(restParams, userObject);
+        // The account is created either way; a failed email is logged, not fatal.
+        try {
+          await services.Messaging.TextEmailMessaging.sendMessage(restParams, userObject);
+        } catch (e) {
+          console.error(`signup: verification message not sent for ${result.id}: ${e.message}`); // eslint-disable-line no-console
+        }
       }
 
       const acl = new Parse.ACL();
@@ -596,10 +601,7 @@ Parse.Cloud.define('sendMessage', async (request) => {
   const { user, restParamsData } = request.params;
   restParamsData.runMessaging = true;
 
-  try {
-    const resp = await services.Messaging.TextEmailMessaging.sendMessage(restParamsData, user);
-    return JSON.parse(JSON.stringify(resp));
-  } catch (e) {
-    return e.message;
-  }
+  // A failed send rejects, so the caller can say it wasn't sent.
+  const resp = await services.Messaging.TextEmailMessaging.sendMessage(restParamsData, user);
+  return JSON.parse(JSON.stringify(resp));
 });

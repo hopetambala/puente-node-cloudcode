@@ -68,12 +68,9 @@ const TextEmailMessaging = {
 
     if (!runMessaging) return null;
 
-    try {
-      const response = path === 'email' ? await sendEmail(url, data, parseObject) : await sendText(url, data, parseObject);
-      return response;
-    } catch (e) {
-      return e;
-    }
+    // A failed send rejects. It used to resolve with the error, so every
+    // caller treated it as sent.
+    return path === 'email' ? sendEmail(url, data, parseObject) : sendText(url, data, parseObject);
   },
 };
 

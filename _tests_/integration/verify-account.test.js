@@ -50,6 +50,24 @@ describe('account verification by emailed link', () => {
     expect(await verifyTokensFor(user)).toHaveLength(1);
   });
 
+  it('still creates the account when the verification email cannot be sent', async () => {
+    // In tests the messaging host does not exist, so every send fails.
+    await expect(cloudFunctions.signup({
+      firstname: 'Third',
+      lastname: 'Member',
+      password: 'pw',
+      email: 'verify-unsent@example.org',
+      phonenumber: '9720000002',
+      organization: 'verify-co',
+      restParams: {
+        runMessaging: true,
+        path: 'email',
+        data: { emailSubject: 'Verify', type: 'signup' },
+      },
+    })).resolves.toBeDefined();
+    expect(await userFor('verify-unsent@example.org')).toBeDefined();
+  });
+
   it('verifies the account with the token, once', async () => {
     const user = await userFor('verify-me@example.org');
     const token = await OneTimeToken.issue({ Parse, user, purpose: 'verify-account' });
