@@ -108,9 +108,11 @@ const Organization = {
    *
    * This function is the entire safety argument for self-service organization
    * creation. cloudcode #620 removed first-user-becomes-administrator because
-   * ANY unused string minted an admin; self-service puts that back, and what
-   * makes it safe is that a human still approves the ambiguous cases — this is
-   * what decides which cases those are. See
+   * ANY unused string minted an admin. Signup now grants it in two cases (see
+   * auth.definer.js `signup`): the person whose signup creates an organization
+   * this function judged distinct, and the first member of an existing, active
+   * organization that has no members yet. A human approves the ambiguous
+   * names, and this function decides which names those are. See
    * puente-react-nextjs-platform/docs/self-service-organizations.md §1 and §3.
    *
    * Three rules, in order:

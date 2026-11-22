@@ -185,9 +185,10 @@ Parse.Cloud.define('signup', (request) => new Promise((resolve, reject) => {
     const results = await userQuery.count({ useMasterKey: true });
 
     if (results === 0) {
-      // First member of a known organization gets admin. This grant is only
-      // safe because `canonical` proves a human already created the org.
-      // The Parse role is the authorization; _User.role is display only. This
+      // First member of a known organization gets admin. A known organization
+      // was created by staff (createOrganization) or by a signup whose name
+      // findSimilarOrganization judged distinct; a retired one was refused
+      // above. The Parse role is the authorization; _User.role is display only. This
       // applies to a staff-created organization exactly as it does to a
       // self-created one - otherwise the first member of a partner org would
       // read as administrator in the UI and be refused by every gate.
