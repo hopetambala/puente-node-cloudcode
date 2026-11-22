@@ -68,6 +68,7 @@ const cloudFunctions = {
   // Signed-out flows: called without a session or the master key, as Manage does.
   requestPasswordReset: (params) => Parse.Cloud.run('requestPasswordReset', params),
   resetPasswordWithToken: (params) => Parse.Cloud.run('resetPasswordWithToken', params),
+  verifyAccountWithToken: (params) => Parse.Cloud.run('verifyAccountWithToken', params),
   createAdminRole: () => Parse.Cloud
     .run('createAdminRole')
     .then((response) => response),

@@ -1,5 +1,8 @@
 const services = require('../services');
 const modules = require('../module');
+const OneTimeToken = require('../services/one-time-token');
+
+const VERIFY_PURPOSE = 'verify-account';
 
 /** ******************************************
 SIGN UP
@@ -203,6 +206,14 @@ Parse.Cloud.define('signup', (request) => new Promise((resolve, reject) => {
         phonenumber,
       };
       if (restParams) {
+        // The verification email's link is built from its objectId merge
+        // field. Send a single-use token there, redeemed by
+        // verifyAccountWithToken, rather than the account's id.
+        if (restParams.runMessaging && restParams.path === 'email' && email) {
+          userObject.objectId = await OneTimeToken.issue({
+            Parse, user: result, purpose: VERIFY_PURPOSE,
+          });
+        }
         await services.Messaging.TextEmailMessaging.sendMessage(restParams, userObject);
       }
 

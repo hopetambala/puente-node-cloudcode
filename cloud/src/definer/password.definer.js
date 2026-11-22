@@ -77,4 +77,20 @@ Parse.Cloud.define('resetPasswordWithToken', async (request) => {
   return { ok: true };
 });
 
+/** ******************************************
+VERIFY ACCOUNT WITH TOKEN
+Signed out. Redeems the token from the signup email and marks the account
+verified.
+
+Input Paramaters:
+  token - the token from the emailed link
+******************************************* */
+Parse.Cloud.define('verifyAccountWithToken', async (request) => {
+  const { token } = request.params || {};
+  const user = await OneTimeToken.redeem({ Parse, token, purpose: 'verify-account' });
+  user.set('adminVerified', true);
+  await user.save(null, { useMasterKey: true });
+  return { ok: true };
+});
+
 module.exports = { RESET_PURPOSE };
