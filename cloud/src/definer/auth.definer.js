@@ -206,7 +206,9 @@ Parse.Cloud.define('signup', (request) => new Promise((resolve, reject) => {
     return user;
   }).then(async (userUpdated) => {
     // sign up user
-    userUpdated.signUp().then(async (result) => {
+    // Master key: organization, role and approval are set here, and the
+    // _User beforeSave below accepts those fields only from the server.
+    userUpdated.signUp(null, { useMasterKey: true }).then(async (result) => {
       console.log(`User created successfully with name ${result.get('username')} and email: ${result.get('email')}`); // eslint-disable-line
       const userObject = {
         objectId: result.id,
@@ -231,10 +233,12 @@ Parse.Cloud.define('signup', (request) => new Promise((resolve, reject) => {
         }
       }
 
+      // Only the owner writes their account directly. Organization admins and
+      // staff act on members through Cloud Code (setUserActive, setOrgAdmin),
+      // which uses the master key after its own permission check.
       const acl = new Parse.ACL();
       acl.setPublicReadAccess(true);
       acl.setWriteAccess(result, true);
-      acl.setRoleWriteAccess('admin', true);
       result.setACL(acl);
       result.save(null, { useMasterKey: true }).then(async (aclUser) => {
         // A self-created organization's admin role exists only for the creator
@@ -248,6 +252,14 @@ Parse.Cloud.define('signup', (request) => new Promise((resolve, reject) => {
             orgRole.getUsers().add(aclUser);
             await orgRole.save(null, { useMasterKey: true });
           }
+        }
+
+        // An organization admin's authority is its organization's role above,
+        // never the shared `admin` role. Contributors still join `contributor`,
+        // which carries no permissions.
+        if (userRole !== 'contributor') {
+          resolve(aclUser);
+          return;
         }
 
         const roleQuery = new Parse.Query(Parse.Role);
@@ -313,6 +325,24 @@ Parse.Cloud.beforeLogin((request) => {
   if (user && user.get('deactivated') === true) {
     throw new Parse.Error(Parse.Error.OPERATION_FORBIDDEN, DEACTIVATED_MESSAGE);
   }
+});
+
+/**
+ * Fields that decide what an account can see and do. Only the server sets
+ * them (signup, setOrgAdmin, setUserActive, updateUser), always with the
+ * master key; a save made with a user's own session may not change them.
+ */
+const PROTECTED_USER_FIELDS = ['organization', 'role', 'adminVerified', 'deactivated'];
+
+Parse.Cloud.beforeSave(Parse.User, (request) => {
+  if (request.master) return;
+  const { object, original } = request;
+  PROTECTED_USER_FIELDS.forEach((field) => {
+    const before = original ? original.get(field) : undefined;
+    if (object.get(field) !== before) {
+      throw new Parse.Error(Parse.Error.OPERATION_FORBIDDEN, `${field} can't be changed here.`);
+    }
+  });
 });
 
 /** ******************************************

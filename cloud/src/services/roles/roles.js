@@ -223,8 +223,7 @@ const Roles = {
             // signup sets setRoleWriteAccess('admin', true) on EVERY user
             // record, so that membership grants write access to every account.
             acl.setPublicWriteAccess(false);
-            acl.setRoleWriteAccess('manager', true);
-            acl.setRoleWriteAccess('contributor', true);
+            // Role objects are written only with the master key (addToRole).
             acl.setRoleReadAccess('manager', true);
             acl.setRoleReadAccess('contributor', true);
             const adminRole = new Role();
@@ -259,8 +258,7 @@ const Roles = {
           const acl = new Parse.ACL();
           acl.setPublicReadAccess(true);
           acl.setPublicWriteAccess(false);
-          acl.setRoleWriteAccess('admin', false);
-          acl.setRoleWriteAccess('contributor', true);
+          // Role objects are written only with the master key (addToRole).
           acl.setRoleReadAccess('admin', false);
           acl.setRoleReadAccess('contributor', true);
           const managerRole = new Role();
@@ -292,8 +290,6 @@ const Roles = {
           const acl = new Parse.ACL();
           acl.setPublicReadAccess(true);
           acl.setPublicWriteAccess(false);
-          acl.setRoleWriteAccess('admin', false);
-          acl.setRoleWriteAccess('manager', false);
           acl.setRoleReadAccess('admin', false);
           acl.setRoleReadAccess('manager', false);
           const contributorRole = new Role();
