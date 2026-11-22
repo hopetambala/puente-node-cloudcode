@@ -109,6 +109,15 @@ Parse.Cloud.define('signup', (request) => new Promise((resolve, reject) => {
   };
 
   resolveOrganization().then(async ({ canonical, organizations }) => {
+    // A retired organization takes no new members. Its name still resolves to
+    // it (historical records need that), so without this a newcomer would join
+    // it, and become its admin when it has no members left.
+    if (canonical && canonical.get('active') === false) {
+      throw new Error(
+        'This organization is no longer active on Puente. Email info@puente-dr.org for help.',
+      );
+    }
+
     let organizationRecord = canonical;
 
     if (!organizationRecord) {

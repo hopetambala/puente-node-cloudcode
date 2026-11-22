@@ -416,3 +416,36 @@ describe('deleting an account is an operator action', () => {
     expect(await userFor(PHONE)).toBeUndefined();
   });
 });
+
+describe('signup does not join a retired organization', () => {
+  beforeAll(async () => {
+    await cloudFunctions.createAdminRole();
+    await cloudFunctions.createContributorRole();
+    await cloudFunctions.createOrganization({
+      name: 'Retired Clinic', shortCode: 'retired-clinic', aliases: [], active: false,
+    });
+  });
+
+  const userFor = async (username) => new Parse.Query(Parse.User)
+    .equalTo('username', username)
+    .first({ useMasterKey: true });
+
+  it('refuses the signup, creates no account and grants no role', async () => {
+    await expect(cloudFunctions.signup({
+      firstname: 'Late',
+      lastname: 'Comer',
+      password: 'pw',
+      email: '',
+      phonenumber: '9740000101',
+      organization: 'Retired Clinic',
+    })).rejects.toThrow(/no longer active/i);
+
+    expect(await userFor('9740000101')).toBeUndefined();
+    const adminRole = await new Parse.Query(Parse.Role)
+      .equalTo('name', 'org_retired-clinic_admin')
+      .first({ useMasterKey: true });
+    if (adminRole) {
+      expect(await adminRole.getUsers().query().count({ useMasterKey: true })).toEqual(0);
+    }
+  });
+});
