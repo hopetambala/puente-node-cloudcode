@@ -149,8 +149,9 @@ const cloudFunctions = {
   addUserPushToken: (params) => Parse.Cloud
     .run('addUserPushToken', params)
     .then((response) => response),
+  // Operator update; who may call it signed in is covered by user-account-access.test.js.
   updateUser: (params) => Parse.Cloud
-    .run('updateUser', params)
+    .run('updateUser', params, { useMasterKey: true })
     .then((response) => response),
   uploadOfflineForms: (params) => Parse.Cloud
     .run('uploadOfflineForms', params)

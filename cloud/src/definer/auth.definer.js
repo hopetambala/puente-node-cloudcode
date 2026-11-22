@@ -550,30 +550,55 @@ Parse.Cloud.define('addUserPushToken', (request) => new Promise((resolve, reject
     });
 }));
 
-/**
- *
- */
-Parse.Cloud.define('updateUser', async (request) => {
-  const { objectId, userObject } = request.params;
-  const User = Parse.Object.extend(Parse.User);
-  const query = new Parse.Query(User);
-  const user = await query.get(objectId, { useMasterKey: true });
-  if (!user) return 'No user found!';
+// What a signed-in person may change on their own account (and staff on
+// anyone's). `active` stays until the account-deletion policy is settled; an
+// empty password means "not changing it".
+const SELF_EDITABLE_FIELDS = ['firstname', 'lastname', 'phonenumber', 'email', 'password', 'active'];
 
-  Object.keys(userObject).forEach((key) => {
-    const obj = userObject[key];
-    user.set(String(key), obj);
+/**
+ * May this request act on this account? The master key, the account's own
+ * signed-in user, or Puente staff.
+ */
+const mayActOnAccount = async (request, objectId) => {
+  if (request.master) return true;
+  const caller = request.user;
+  if (!caller) return false;
+  if (caller.id === objectId) return true;
+  return services.roles.isStaff(caller);
+};
+
+/** ******************************************
+UPDATE USER
+Changes details on an account: your own, or any as Puente staff or with the
+master key. Without the master key only SELF_EDITABLE_FIELDS may change;
+organization may be sent but not changed (Account Settings sends it back).
+
+Input Paramaters:
+  objectId - the account to change
+  userObject - the fields to set
+******************************************* */
+Parse.Cloud.define('updateUser', async (request) => {
+  const { objectId, userObject = {} } = request.params || {};
+  if (!await mayActOnAccount(request, objectId)) {
+    throw new Error('You can only change your own account.');
+  }
+
+  const user = await new Parse.Query(Parse.User).get(objectId, { useMasterKey: true });
+  const changes = Object.keys(userObject).filter((key) => {
+    const value = userObject[key];
+    if (key === 'password' && (value === '' || value === undefined || value === null)) return false;
+    if (request.master || SELF_EDITABLE_FIELDS.includes(key)) return true;
+    if (key === 'organization' && value === user.get('organization')) return false;
+    throw new Error(`${key} can't be changed here.`);
   });
 
-  try {
-    user.save(null, { useMasterKey: true });
-    return JSON.parse(JSON.stringify(user));
-  } catch (e) {
-    return e.message;
-  }
+  changes.forEach((key) => user.set(String(key), userObject[key]));
+  await user.save(null, { useMasterKey: true });
+  return JSON.parse(JSON.stringify(user));
 });
 
 Parse.Cloud.define('queryUser', async (request) => {
+  if (!request.master) throw new Error('queryUser requires the master key');
   const { username } = request.params;
   const User = Parse.Object.extend(Parse.User);
 
@@ -598,6 +623,7 @@ Parse.Cloud.define('queryUser', async (request) => {
 });
 
 Parse.Cloud.define('sendMessage', async (request) => {
+  if (!request.master) throw new Error('sendMessage requires the master key');
   const { user, restParamsData } = request.params;
   restParamsData.runMessaging = true;
 
