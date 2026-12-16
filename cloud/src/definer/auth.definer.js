@@ -25,6 +25,16 @@ Parse.Cloud.define('signup', (request) => new Promise((resolve, reject) => {
     restParams,
   } = request.params;
 
+  // A value no person would type - an option object, or "[object Object]" - is
+  // a client bug. Filing it would put the account in no real organization (and
+  // make the first such account that junk organization's administrator), so
+  // refuse before anything is saved. Blank is left to the existing path: no
+  // current client can send it, and changing it is a separate decision.
+  const blankOrganization = typeof organization === 'string' && organization.trim() === '';
+  if (!blankOrganization && !services.organization.isRealOrganizationName(organization)) {
+    reject(new Error('Please choose your organization from the list.'));
+    return;
+  }
 
   const user = new Parse.User();
   user.set('firstname', String(firstname));

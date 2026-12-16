@@ -238,7 +238,19 @@ const Organization = {
 
   normalizeOrganizationName,
 
-  isRealOrganizationName: () => true,
+  /**
+   * Whether a value is an organization name a person could have meant.
+   *
+   * Rejects non-strings, blanks, and a stringified object ("[object Object]"),
+   * which is what String() makes of a picker's option object. One client did
+   * send that, and it became an Organization row that later signups resolved
+   * to. Kept identical to isRealOrganizationName in
+   * puente-react-nextjs-platform/app/modules/organization/index.js.
+   */
+  isRealOrganizationName: function isRealOrganizationName(value) {
+    if (typeof value !== 'string' || value.trim() === '') return false;
+    return !/^\[object [A-Za-z]+\]$/.test(value.trim());
+  },
 
   /** Every organization. See ORGANIZATION_FETCH_CAP for why this is unpaginated. */
   findAll: async function findAll() {
