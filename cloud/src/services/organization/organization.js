@@ -238,6 +238,8 @@ const Organization = {
 
   normalizeOrganizationName,
 
+  isRealOrganizationName: () => true,
+
   /** Every organization. See ORGANIZATION_FETCH_CAP for why this is unpaginated. */
   findAll: async function findAll() {
     const query = new Parse.Query('Organization');

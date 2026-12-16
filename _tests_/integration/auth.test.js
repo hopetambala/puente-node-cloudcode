@@ -365,3 +365,41 @@ describe('a failed sign-in rejects cleanly', () => {
     })).rejects.toBeDefined();
   });
 });
+
+describe('signup refuses an organization that is not a real name', () => {
+  // A client once sent the picker's whole option object, which became an
+  // Organization literally named "[object Object]". Every later account that
+  // chose it was filed under no real organization - the first one as its
+  // administrator. A value like that is a client bug, not a name a person
+  // meant, so the signup is refused rather than filed somewhere wrong.
+  beforeAll(async () => {
+    // Mirrors the row that exists in production.
+    await cloudFunctions.createOrganization({
+      name: '[object Object]', shortCode: 'object-object', aliases: [], active: true,
+    });
+  });
+
+  const signupAs = (email, organization) => cloudFunctions.signup({
+    firstname: 'Arya',
+    lastname: 'Stark',
+    password: 'valarmorghulis',
+    email,
+    organization,
+    restParams: { runMessaging: false },
+  });
+
+  it('refuses the literal "[object Object]", even though an Organization has that name', async () => {
+    await expect(signupAs('arya-1@example.org', '[object Object]')).rejects.toBeDefined();
+  });
+
+  it('refuses an option object sent in place of the name', async () => {
+    await expect(signupAs('arya-2@example.org', { label: 'got', value: 'x' })).rejects.toBeDefined();
+  });
+
+  it('creates no account when it refuses, so the person can sign up properly', async () => {
+    await expect(signupAs('arya-3@example.org', '[object Object]')).rejects.toBeDefined();
+
+    const v = JSON.parse(JSON.stringify(await signupAs('arya-3@example.org', 'got')));
+    expect(v.organization).toEqual('got');
+  });
+});
