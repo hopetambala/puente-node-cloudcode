@@ -285,3 +285,27 @@ describe('Organization.findSimilarOrganization', () => {
     expect(Organization.findSimilarOrganization('', all)).toBeNull();
   });
 });
+
+describe('isRealOrganizationName', () => {
+  // A client that sends the picker's option object produces "[object Object]"
+  // via String(). That must never be treated as an organization a person meant.
+  it('accepts an ordinary name', () => {
+    expect(Organization.isRealOrganizationName('Puente')).toBe(true);
+    expect(Organization.isRealOrganizationName('Asociación para el impacto')).toBe(true);
+  });
+
+  it('rejects a stringified object', () => {
+    expect(Organization.isRealOrganizationName('[object Object]')).toBe(false);
+    expect(Organization.isRealOrganizationName(' [object Object] ')).toBe(false);
+  });
+
+  it('rejects non-strings, including the option object itself', () => {
+    expect(Organization.isRealOrganizationName({ label: 'Puente', value: 'x' })).toBe(false);
+    expect(Organization.isRealOrganizationName(undefined)).toBe(false);
+    expect(Organization.isRealOrganizationName(null)).toBe(false);
+  });
+
+  it('rejects a blank name', () => {
+    expect(Organization.isRealOrganizationName('   ')).toBe(false);
+  });
+});
