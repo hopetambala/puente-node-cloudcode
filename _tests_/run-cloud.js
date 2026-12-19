@@ -145,6 +145,16 @@ const cloudFunctions = {
   updateUser: (params) => Parse.Cloud
     .run('updateUser', params)
     .then((response) => response),
+  updateUserAsSession: (params, sessionToken) => Parse.Cloud
+    .run('updateUser', params, { sessionToken }),
+  updateUserPrivileged: (params) => Parse.Cloud
+    .run('updateUser', params, { useMasterKey: true }),
+  retrieveUserByObjectId: (params) => Parse.Cloud
+    .run('retrieveUserByObjectId', params),
+  retrieveUserByObjectIdAsSession: (params, sessionToken) => Parse.Cloud
+    .run('retrieveUserByObjectId', params, { sessionToken }),
+  retrieveUserByObjectIdPrivileged: (params) => Parse.Cloud
+    .run('retrieveUserByObjectId', params, { useMasterKey: true }),
   uploadOfflineForms: (params) => Parse.Cloud
     .run('uploadOfflineForms', params)
     .then((response) => response),

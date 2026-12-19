@@ -151,7 +151,13 @@ describe('role testing', () => {
       },
     };
 
-    return cloudFunctions.updateUser(params).then((result) => {
+    // Account settings saves only the signed-in person's own account, so this
+    // runs as Jon with his own session (see account-access.test.js).
+    const session = await Parse.User.logIn('iknownothing@gmail.com', 'ghost');
+    const sessionToken = session.getSessionToken();
+    await Parse.User.logOut();
+
+    return cloudFunctions.updateUserAsSession(params, sessionToken).then((result) => {
       const jsonString = JSON.stringify(result);
       const jsonValues = JSON.parse(jsonString);
 

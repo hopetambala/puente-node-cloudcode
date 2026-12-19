@@ -526,26 +526,31 @@ Parse.Cloud.define('addUserPushToken', (request) => new Promise((resolve, reject
 }));
 
 /**
+ * Saves changes to an account from account settings.
  *
+ * Only the signed-in person's own account (or any account with the master
+ * key), and only the profile fields in services.account.SELF_EDITABLE_FIELDS.
  */
 Parse.Cloud.define('updateUser', async (request) => {
   const { objectId, userObject } = request.params;
+  services.account.assertMayAccessAccount(request, objectId, 'updateUser');
+
   const User = Parse.Object.extend(Parse.User);
   const query = new Parse.Query(User);
   const user = await query.get(objectId, { useMasterKey: true });
   if (!user) return 'No user found!';
+
+  services.account.assertSelfEditable(request, user, userObject, 'updateUser');
 
   Object.keys(userObject).forEach((key) => {
     const obj = userObject[key];
     user.set(String(key), obj);
   });
 
-  try {
-    user.save(null, { useMasterKey: true });
-    return JSON.parse(JSON.stringify(user));
-  } catch (e) {
-    return e.message;
-  }
+  // Awaited, so the caller hears about a failed save and a read straight
+  // after this returns sees the change.
+  await user.save(null, { useMasterKey: true });
+  return JSON.parse(JSON.stringify(user));
 });
 
 Parse.Cloud.define('queryUser', async (request) => {
