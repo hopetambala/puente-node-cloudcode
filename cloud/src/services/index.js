@@ -5,6 +5,7 @@ const Post = require('./post/post.js');
 const Offline = require('./offline/offline.js');
 const Messaging = require('./messaging/messaging');
 const Organization = require('./organization/organization');
+const Account = require('./account/account');
 
 const services = {
   batch: Batch,
@@ -14,6 +15,7 @@ const services = {
   Messaging,
   offline: Offline,
   organization: Organization,
+  account: Account,
 };
 
 module.exports = services;
