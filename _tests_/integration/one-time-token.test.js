@@ -19,40 +19,40 @@ describe('one-time tokens', () => {
   });
 
   it('redeems a token once, for the purpose it was issued for, and returns its user', async () => {
-    const token = await OneTimeToken.issue({ Parse, user, purpose: 'password-reset' });
+    const token = await OneTimeToken.issue({ Parse, user, purpose: 'test-purpose' });
 
-    const redeemed = await OneTimeToken.redeem({ Parse, token, purpose: 'password-reset' });
+    const redeemed = await OneTimeToken.redeem({ Parse, token, purpose: 'test-purpose' });
     expect(redeemed.id).toEqual(user.id);
 
-    await expect(OneTimeToken.redeem({ Parse, token, purpose: 'password-reset' }))
+    await expect(OneTimeToken.redeem({ Parse, token, purpose: 'test-purpose' }))
       .rejects.toThrow(/invalid or has expired/i);
   });
 
   it('refuses a token issued for a different purpose', async () => {
     const token = await OneTimeToken.issue({ Parse, user, purpose: 'verify-account' });
 
-    await expect(OneTimeToken.redeem({ Parse, token, purpose: 'password-reset' }))
+    await expect(OneTimeToken.redeem({ Parse, token, purpose: 'test-purpose' }))
       .rejects.toThrow(/invalid or has expired/i);
   });
 
   it('refuses an expired token', async () => {
     const token = await OneTimeToken.issue({
-      Parse, user, purpose: 'password-reset', ttlMs: -1000,
+      Parse, user, purpose: 'test-purpose', ttlMs: -1000,
     });
 
-    await expect(OneTimeToken.redeem({ Parse, token, purpose: 'password-reset' }))
+    await expect(OneTimeToken.redeem({ Parse, token, purpose: 'test-purpose' }))
       .rejects.toThrow(/invalid or has expired/i);
   });
 
   it('refuses a made-up or empty token', async () => {
-    await expect(OneTimeToken.redeem({ Parse, token: 'not-a-token', purpose: 'password-reset' }))
+    await expect(OneTimeToken.redeem({ Parse, token: 'not-a-token', purpose: 'test-purpose' }))
       .rejects.toThrow(/invalid or has expired/i);
-    await expect(OneTimeToken.redeem({ Parse, token: '', purpose: 'password-reset' }))
+    await expect(OneTimeToken.redeem({ Parse, token: '', purpose: 'test-purpose' }))
       .rejects.toThrow(/invalid or has expired/i);
   });
 
   it('issues long random tokens and stores only their hash', async () => {
-    const token = await OneTimeToken.issue({ Parse, user, purpose: 'password-reset' });
+    const token = await OneTimeToken.issue({ Parse, user, purpose: 'test-purpose' });
     expect(token).toMatch(/^[0-9a-f]{64}$/);
 
     const rows = await new Parse.Query(OneTimeToken.CLASS_NAME)
@@ -63,7 +63,7 @@ describe('one-time tokens', () => {
   });
 
   it('cannot be read without the master key', async () => {
-    await OneTimeToken.issue({ Parse, user, purpose: 'password-reset' });
+    await OneTimeToken.issue({ Parse, user, purpose: 'test-purpose' });
 
     const visible = await new Parse.Query(OneTimeToken.CLASS_NAME).find();
     expect(visible).toEqual([]);

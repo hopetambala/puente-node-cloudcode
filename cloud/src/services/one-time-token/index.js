@@ -1,8 +1,8 @@
 const crypto = require('crypto');
 
 /**
- * Single-use, expiring tokens for links sent by email (password reset,
- * account verification).
+ * Single-use, expiring tokens for links sent by email (account verification).
+ * Password reset uses Parse's own emailed link instead.
  *
  * Only a SHA-256 hash of each token is stored, in a class whose rows carry an
  * empty ACL, so they are readable by the master key alone. A token is deleted

@@ -66,6 +66,13 @@ module.exports = async function globalSetup() {
   const mongod = await MongoMemoryServer.create();
   global.__MONGOD__ = mongod; // eslint-disable-line no-underscore-dangle
 
+  // Every email Parse sends during the run, for tests to read back over HTTP:
+  // they run in worker processes and can't see this array.
+  const outbox = [];
+  const emailAdapter = {
+    sendMail: (mail) => { outbox.push(mail); return Promise.resolve(); },
+  };
+
   const { ParseServer } = require('parse-server'); // eslint-disable-line global-require
   const parseServer = new ParseServer({
     databaseURI: mongod.getUri(),
@@ -73,12 +80,17 @@ module.exports = async function globalSetup() {
     masterKey: MASTER_KEY,
     serverURL: SERVER_URL,
     cloud: path.resolve(__dirname, '../../cloud/main.js'),
+    // Back4App provides these three on the hosted apps.
+    appName: 'Puente',
+    publicServerURL: SERVER_URL,
+    emailAdapter,
     silent: true,
     logLevel: 'error',
   });
 
   const app = express();
   app.use('/parse', parseServer);
+  app.get('/outbox', (req, res) => res.json(outbox));
 
   const httpServer = http.createServer(app);
   global.__HTTP_SERVER__ = httpServer; // eslint-disable-line no-underscore-dangle

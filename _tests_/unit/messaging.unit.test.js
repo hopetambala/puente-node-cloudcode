@@ -6,7 +6,7 @@ const TextEmailMessaging = require('../../cloud/src/services/messaging/text-emai
 const emailParams = {
   runMessaging: true,
   path: 'email',
-  data: { emailSubject: 'Subject', type: 'passwordReset' },
+  data: { emailSubject: 'Subject', type: 'signup' },
 };
 const recipient = { objectId: 'token', firstname: 'Ana', email: 'ana@example.org' };
 

@@ -7,7 +7,7 @@ describe('the sendMessage cloud function', () => {
   it('rejects when the message cannot be sent', async () => {
     await expect(Parse.Cloud.run('sendMessage', {
       user: { objectId: 'x', firstname: 'Ana', email: 'ana@example.org' },
-      restParamsData: { path: 'email', data: { emailSubject: 'S', type: 'passwordReset' } },
+      restParamsData: { path: 'email', data: { emailSubject: 'S', type: 'signup' } },
     }, { useMasterKey: true })).rejects.toThrow();
   });
 });

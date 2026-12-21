@@ -79,9 +79,9 @@ describe('account verification by emailed link', () => {
       .rejects.toThrow(/invalid or has expired/i);
   });
 
-  it('refuses a password-reset token', async () => {
+  it('refuses a token issued for another purpose', async () => {
     const user = await userFor('verify-me@example.org');
-    const token = await OneTimeToken.issue({ Parse, user, purpose: 'password-reset' });
+    const token = await OneTimeToken.issue({ Parse, user, purpose: 'something-else' });
 
     await expect(cloudFunctions.verifyAccountWithToken({ token }))
       .rejects.toThrow(/invalid or has expired/i);
