@@ -36,3 +36,8 @@ require('./src/definer/organization.definer');
 require('./src/definer/rateCard.definer');
 require('./src/definer/invoice.definer');
 require('./src/definer/usage.definer');
+
+/** ********************************************
+ * Puente Data connector: read-only organization answers for Claude
+ ******************************************** */
+require('./src/definer/dataConnector.definer');

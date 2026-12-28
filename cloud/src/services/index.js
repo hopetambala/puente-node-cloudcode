@@ -5,6 +5,7 @@ const Post = require('./post/post.js');
 const Offline = require('./offline/offline.js');
 const Messaging = require('./messaging/messaging');
 const Organization = require('./organization/organization');
+const DataConnector = require('./dataConnector/dataConnector');
 
 const services = {
   batch: Batch,
@@ -14,6 +15,7 @@ const services = {
   Messaging,
   offline: Offline,
   organization: Organization,
+  dataConnector: DataConnector,
 };
 
 module.exports = services;
