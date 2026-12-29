@@ -65,13 +65,13 @@ describe('requesting a password reset', () => {
   it('gives the same answer when there is no account, no email on it, or nothing typed', async () => {
     const before = (await axios.get(`${serverRoot()}/outbox`)).data.length;
 
-    await expect(cloudFunctions.requestPasswordReset({ username: 'nobody@example.org' })).resolves.toEqual({ ok: true });
+    await expect(cloudFunctions.requestPasswordReset({ username: 'no-account-for-reset@example.org' })).resolves.toEqual({ ok: true });
     await expect(cloudFunctions.requestPasswordReset({ username: '9710000002' })).resolves.toEqual({ ok: true });
     await expect(cloudFunctions.requestPasswordReset({ username: '' })).resolves.toEqual({ ok: true });
     await expect(cloudFunctions.requestPasswordReset({})).resolves.toEqual({ ok: true });
 
     const { data } = await axios.get(`${serverRoot()}/outbox`);
-    expect(data.slice(before).filter((mail) => /nobody|9710000002/.test(JSON.stringify(mail)))).toEqual([]);
+    expect(data.slice(before).filter((mail) => /no-account-for-reset|9710000002/.test(JSON.stringify(mail)))).toEqual([]);
   });
 });
 
