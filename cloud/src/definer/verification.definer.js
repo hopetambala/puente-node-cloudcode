@@ -1,3 +1,5 @@
+const services = require('../services');
+
 Parse.Cloud.define('organizationUnverified', (request) => new Promise((resolve, reject) => {
   // const User = Parse.Object.extend(Parse.User);
   const userQuery = new Parse.Query(Parse.User);
@@ -35,13 +37,13 @@ Parse.Cloud.define('queryRoles', () => new Promise((resolve, reject) => {
   });
 }));
 
-Parse.Cloud.define('retrieveUserByObjectId', (request) => new Promise((resolve, reject) => {
-  setTimeout(() => {
-    const query = new Parse.Query(Parse.User);
-    query.get(request.params.objectId, { useMasterKey: true }).then((record) => {
-      resolve(record);
-    }, (error) => {
-      reject(error);
-    });
-  }, 1500);
-}));
+// Your own account, or any as Puente staff or with the master key.
+Parse.Cloud.define('retrieveUserByObjectId', async (request) => {
+  const { objectId } = request.params || {};
+  const caller = request.user;
+  const allowed = request.master
+    || (caller && caller.id === objectId)
+    || (caller && await services.roles.isStaff(caller));
+  if (!allowed) throw new Error('You can only view your own account.');
+  return new Parse.Query(Parse.User).get(objectId, { useMasterKey: true });
+});

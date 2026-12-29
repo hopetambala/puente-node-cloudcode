@@ -1,5 +1,8 @@
 const services = require('../services');
 const modules = require('../module');
+const OneTimeToken = require('../services/one-time-token');
+
+const VERIFY_PURPOSE = 'verify-account';
 
 /** ******************************************
 SIGN UP
@@ -116,6 +119,15 @@ Parse.Cloud.define('signup', (request) => new Promise((resolve, reject) => {
   };
 
   resolveOrganization().then(async ({ canonical, organizations }) => {
+    // A retired organization takes no new members. Its name still resolves to
+    // it (historical records need that), so without this a newcomer would join
+    // it, and become its admin when it has no members left.
+    if (canonical && canonical.get('active') === false) {
+      throw new Error(
+        'This organization is no longer active on Puente. Email info@puente-dr.org for help.',
+      );
+    }
+
     let organizationRecord = canonical;
 
     if (!organizationRecord) {
@@ -183,9 +195,10 @@ Parse.Cloud.define('signup', (request) => new Promise((resolve, reject) => {
     const results = await userQuery.count({ useMasterKey: true });
 
     if (results === 0) {
-      // First member of a known organization gets admin. This grant is only
-      // safe because `canonical` proves a human already created the org.
-      // The Parse role is the authorization; _User.role is display only. This
+      // First member of a known organization gets admin. A known organization
+      // was created by staff (createOrganization) or by a signup whose name
+      // findSimilarOrganization judged distinct; a retired one was refused
+      // above. The Parse role is the authorization; _User.role is display only. This
       // applies to a staff-created organization exactly as it does to a
       // self-created one - otherwise the first member of a partner org would
       // read as administrator in the UI and be refused by every gate.
@@ -204,7 +217,9 @@ Parse.Cloud.define('signup', (request) => new Promise((resolve, reject) => {
     return user;
   }).then(async (userUpdated) => {
     // sign up user
-    userUpdated.signUp().then(async (result) => {
+    // Master key: organization, role and approval are set here, and the
+    // _User beforeSave below accepts those fields only from the server.
+    userUpdated.signUp(null, { useMasterKey: true }).then(async (result) => {
       console.log(`User created successfully with name ${result.get('username')} and email: ${result.get('email')}`); // eslint-disable-line
       const userObject = {
         objectId: result.id,
@@ -213,13 +228,28 @@ Parse.Cloud.define('signup', (request) => new Promise((resolve, reject) => {
         phonenumber,
       };
       if (restParams) {
-        await services.Messaging.TextEmailMessaging.sendMessage(restParams, userObject);
+        // The verification email's link is built from its objectId merge
+        // field. Send a single-use token there, redeemed by
+        // verifyAccountWithToken, rather than the account's id.
+        if (restParams.runMessaging && restParams.path === 'email' && email) {
+          userObject.objectId = await OneTimeToken.issue({
+            Parse, user: result, purpose: VERIFY_PURPOSE,
+          });
+        }
+        // The account is created either way; a failed email is logged, not fatal.
+        try {
+          await services.Messaging.TextEmailMessaging.sendMessage(restParams, userObject);
+        } catch (e) {
+          console.error(`signup: verification message not sent for ${result.id}: ${e.message}`); // eslint-disable-line no-console
+        }
       }
 
+      // Only the owner writes their account directly. Organization admins and
+      // staff act on members through Cloud Code (setUserActive, setOrgAdmin),
+      // which uses the master key after its own permission check.
       const acl = new Parse.ACL();
       acl.setPublicReadAccess(true);
       acl.setWriteAccess(result, true);
-      acl.setRoleWriteAccess('admin', true);
       result.setACL(acl);
       result.save(null, { useMasterKey: true }).then(async (aclUser) => {
         // A self-created organization's admin role exists only for the creator
@@ -233,6 +263,14 @@ Parse.Cloud.define('signup', (request) => new Promise((resolve, reject) => {
             orgRole.getUsers().add(aclUser);
             await orgRole.save(null, { useMasterKey: true });
           }
+        }
+
+        // An organization admin's authority is its organization's role above,
+        // never the shared `admin` role. Contributors still join `contributor`,
+        // which carries no permissions.
+        if (userRole !== 'contributor') {
+          resolve(aclUser);
+          return;
         }
 
         const roleQuery = new Parse.Query(Parse.Role);
@@ -280,13 +318,43 @@ const destroySessionsFor = async (user) => {
  * Refuses a deactivated account, and destroys the session the login just
  * created so the refusal is not merely advisory.
  */
+const DEACTIVATED_MESSAGE = 'This account has been deactivated. Contact your organization administrator.';
+
 const rejectIfDeactivated = async (result) => {
   if (result.get('deactivated') !== true) return result;
   await destroySessionsFor(result);
-  throw new Error(
-    'This account has been deactivated. Contact your organization administrator.',
-  );
+  throw new Error(DEACTIVATED_MESSAGE);
 };
+
+/**
+ * Every sign-in, however it arrives (the signin function above, a client's
+ * Parse.User.logIn, or the REST login endpoint), passes through here before a
+ * session is created. A deactivated account is refused, so no session exists.
+ */
+Parse.Cloud.beforeLogin((request) => {
+  const { object: user } = request;
+  if (user && user.get('deactivated') === true) {
+    throw new Parse.Error(Parse.Error.OPERATION_FORBIDDEN, DEACTIVATED_MESSAGE);
+  }
+});
+
+/**
+ * Fields that decide what an account can see and do. Only the server sets
+ * them (signup, setOrgAdmin, setUserActive, updateUser), always with the
+ * master key; a save made with a user's own session may not change them.
+ */
+const PROTECTED_USER_FIELDS = ['organization', 'role', 'adminVerified', 'deactivated'];
+
+Parse.Cloud.beforeSave(Parse.User, (request) => {
+  if (request.master) return;
+  const { object, original } = request;
+  PROTECTED_USER_FIELDS.forEach((field) => {
+    const before = original ? original.get(field) : undefined;
+    if (object.get(field) !== before) {
+      throw new Parse.Error(Parse.Error.OPERATION_FORBIDDEN, `${field} can't be changed here.`);
+    }
+  });
+});
 
 /** ******************************************
 SET USER ACTIVE
@@ -483,7 +551,14 @@ Parse.Cloud.define('currentUser', () => {
   return null;
 });
 
+// Deleting an account is an operator action. Checked in the handler rather
+// than with a { requireMaster } validator, which older Parse Server versions
+// ignore without error.
 Parse.Cloud.define('deleteUser', (request) => new Promise((resolve, reject) => {
+  if (!request.master) {
+    reject(new Error('deleteUser requires the master key'));
+    return;
+  }
   const { userId } = request.params;
   const user = new Parse.User();
   user.set('id', userId);
@@ -525,30 +600,55 @@ Parse.Cloud.define('addUserPushToken', (request) => new Promise((resolve, reject
     });
 }));
 
-/**
- *
- */
-Parse.Cloud.define('updateUser', async (request) => {
-  const { objectId, userObject } = request.params;
-  const User = Parse.Object.extend(Parse.User);
-  const query = new Parse.Query(User);
-  const user = await query.get(objectId, { useMasterKey: true });
-  if (!user) return 'No user found!';
+// What a signed-in person may change on their own account (and staff on
+// anyone's). `active` stays until the account-deletion policy is settled; an
+// empty password means "not changing it".
+const SELF_EDITABLE_FIELDS = ['firstname', 'lastname', 'phonenumber', 'email', 'password', 'active'];
 
-  Object.keys(userObject).forEach((key) => {
-    const obj = userObject[key];
-    user.set(String(key), obj);
+/**
+ * May this request act on this account? The master key, the account's own
+ * signed-in user, or Puente staff.
+ */
+const mayActOnAccount = async (request, objectId) => {
+  if (request.master) return true;
+  const caller = request.user;
+  if (!caller) return false;
+  if (caller.id === objectId) return true;
+  return services.roles.isStaff(caller);
+};
+
+/** ******************************************
+UPDATE USER
+Changes details on an account: your own, or any as Puente staff or with the
+master key. Without the master key only SELF_EDITABLE_FIELDS may change;
+organization may be sent but not changed (Account Settings sends it back).
+
+Input Paramaters:
+  objectId - the account to change
+  userObject - the fields to set
+******************************************* */
+Parse.Cloud.define('updateUser', async (request) => {
+  const { objectId, userObject = {} } = request.params || {};
+  if (!await mayActOnAccount(request, objectId)) {
+    throw new Error('You can only change your own account.');
+  }
+
+  const user = await new Parse.Query(Parse.User).get(objectId, { useMasterKey: true });
+  const changes = Object.keys(userObject).filter((key) => {
+    const value = userObject[key];
+    if (key === 'password' && (value === '' || value === undefined || value === null)) return false;
+    if (request.master || SELF_EDITABLE_FIELDS.includes(key)) return true;
+    if (key === 'organization' && value === user.get('organization')) return false;
+    throw new Error(`${key} can't be changed here.`);
   });
 
-  try {
-    user.save(null, { useMasterKey: true });
-    return JSON.parse(JSON.stringify(user));
-  } catch (e) {
-    return e.message;
-  }
+  changes.forEach((key) => user.set(String(key), userObject[key]));
+  await user.save(null, { useMasterKey: true });
+  return JSON.parse(JSON.stringify(user));
 });
 
 Parse.Cloud.define('queryUser', async (request) => {
+  if (!request.master) throw new Error('queryUser requires the master key');
   const { username } = request.params;
   const User = Parse.Object.extend(Parse.User);
 
@@ -573,13 +673,11 @@ Parse.Cloud.define('queryUser', async (request) => {
 });
 
 Parse.Cloud.define('sendMessage', async (request) => {
+  if (!request.master) throw new Error('sendMessage requires the master key');
   const { user, restParamsData } = request.params;
   restParamsData.runMessaging = true;
 
-  try {
-    const resp = await services.Messaging.TextEmailMessaging.sendMessage(restParamsData, user);
-    return JSON.parse(JSON.stringify(resp));
-  } catch (e) {
-    return e.message;
-  }
+  // A failed send rejects, so the caller can say it wasn't sent.
+  const resp = await services.Messaging.TextEmailMessaging.sendMessage(restParamsData, user);
+  return JSON.parse(JSON.stringify(resp));
 });

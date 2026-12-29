@@ -12,6 +12,7 @@ require('./src/definer/crud.definer');
  ******************************************** */
 
 require('./src/definer/auth.definer');
+require('./src/definer/password.definer');
 
 /** ********************************************
  * Admin Verification

@@ -59,9 +59,15 @@ const cloudFunctions = {
   forgotPassword: (params) => Parse.Cloud
     .run('forgotPassword', params)
     .then((response) => response),
+  // Deleting an account is an operator action: test cleanup uses the master key.
   deleteUser: (params) => Parse.Cloud
-    .run('deleteUser', params)
+    .run('deleteUser', params, { useMasterKey: true })
     .then((response) => response),
+  deleteUserUnprivileged: (params) => Parse.Cloud
+    .run('deleteUser', params),
+  // Signed-out flows: called without a session or the master key, as Manage does.
+  requestPasswordReset: (params) => Parse.Cloud.run('requestPasswordReset', params),
+  verifyAccountWithToken: (params) => Parse.Cloud.run('verifyAccountWithToken', params),
   createAdminRole: () => Parse.Cloud
     .run('createAdminRole')
     .then((response) => response),
@@ -142,8 +148,9 @@ const cloudFunctions = {
   addUserPushToken: (params) => Parse.Cloud
     .run('addUserPushToken', params)
     .then((response) => response),
+  // Operator update; who may call it signed in is covered by user-account-access.test.js.
   updateUser: (params) => Parse.Cloud
-    .run('updateUser', params)
+    .run('updateUser', params, { useMasterKey: true })
     .then((response) => response),
   uploadOfflineForms: (params) => Parse.Cloud
     .run('uploadOfflineForms', params)

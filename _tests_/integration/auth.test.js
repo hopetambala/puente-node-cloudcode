@@ -315,6 +315,17 @@ describe('deactivating a user actually removes access', () => {
     expect(await sessions.count({ useMasterKey: true })).toEqual(0);
   });
 
+  it('refuses a direct logIn too, the way both apps sign in, and leaves no session', async () => {
+    // Manage and Collect sign in with Parse.User.logIn rather than the
+    // signin cloud function, so the refusal has to hold for logIn itself.
+    await expect(Parse.User.logIn(PHONE, 'pw')).rejects.toThrow(/deactivated/i);
+
+    const user = await userFor(PHONE);
+    const sessions = new Parse.Query('_Session');
+    sessions.equalTo('user', user);
+    expect(await sessions.count({ useMasterKey: true })).toEqual(0);
+  });
+
   it('restores access when reactivated', async () => {
     const user = await userFor(PHONE);
     await cloudFunctions.setUserActive({ userId: user.id, active: true });
@@ -363,6 +374,79 @@ describe('a failed sign-in rejects cleanly', () => {
       username: 'nobody-at-all-9999',
       password: 'definitely-wrong',
     })).rejects.toBeDefined();
+  });
+});
+
+describe('deleting an account is an operator action', () => {
+  const PHONE = '9200000001';
+
+  beforeAll(async () => {
+    await cloudFunctions.createOrganization({
+      name: 'delete-co', shortCode: 'delete-co', aliases: [], active: true,
+    });
+    await cloudFunctions.signup({
+      firstname: 'To',
+      lastname: 'Keep',
+      password: 'pw',
+      email: '',
+      phonenumber: PHONE,
+      organization: 'delete-co',
+    });
+  });
+
+  const userFor = async (username) => {
+    const q = new Parse.Query(Parse.User);
+    q.equalTo('username', username);
+    return q.first({ useMasterKey: true });
+  };
+
+  it('requires the master key, and leaves the account in place without it', async () => {
+    const user = await userFor(PHONE);
+
+    await expect(cloudFunctions.deleteUserUnprivileged({ userId: user.id }))
+      .rejects.toThrow(/master key/i);
+    expect(await userFor(PHONE)).toBeDefined();
+  });
+
+  it('deletes the account with the master key', async () => {
+    const user = await userFor(PHONE);
+
+    await cloudFunctions.deleteUser({ userId: user.id });
+
+    expect(await userFor(PHONE)).toBeUndefined();
+  });
+});
+
+describe('signup does not join a retired organization', () => {
+  beforeAll(async () => {
+    await cloudFunctions.createAdminRole();
+    await cloudFunctions.createContributorRole();
+    await cloudFunctions.createOrganization({
+      name: 'Retired Clinic', shortCode: 'retired-clinic', aliases: [], active: false,
+    });
+  });
+
+  const userFor = async (username) => new Parse.Query(Parse.User)
+    .equalTo('username', username)
+    .first({ useMasterKey: true });
+
+  it('refuses the signup, creates no account and grants no role', async () => {
+    await expect(cloudFunctions.signup({
+      firstname: 'Late',
+      lastname: 'Comer',
+      password: 'pw',
+      email: '',
+      phonenumber: '9740000101',
+      organization: 'Retired Clinic',
+    })).rejects.toThrow(/no longer active/i);
+
+    expect(await userFor('9740000101')).toBeUndefined();
+    const adminRole = await new Parse.Query(Parse.Role)
+      .equalTo('name', 'org_retired-clinic_admin')
+      .first({ useMasterKey: true });
+    if (adminRole) {
+      expect(await adminRole.getUsers().query().count({ useMasterKey: true })).toEqual(0);
+    }
   });
 });
 
