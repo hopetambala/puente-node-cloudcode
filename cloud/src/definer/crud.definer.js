@@ -3,7 +3,13 @@ const classes = require('../classes');
 const modules = require('../module');
 const services = require('../services');
 const utils = require('../_utils');
+const saveOnce = require('../services/post/saveOnce');
 
+// Answers a repeat of a record already stored with that record.
+const oncePerOfflineId = (handler) => (request) => {
+  const { parseClass, localObject } = request.params;
+  return saveOnce(parseClass, localObject && localObject.objectIdOffline, () => handler(request));
+};
 
 /** ******************************************
 GENERIC QUERY
@@ -86,7 +92,7 @@ Parse.Cloud.define('countService', (request) => {
     localObject - Continas key value pairs that will be posted to the class
                 - this contains a latitude/longitude which will post the location
   ******************************************* */
-Parse.Cloud.define('postObjectsToClass', async (request) => {
+Parse.Cloud.define('postObjectsToClass', oncePerOfflineId(async (request) => {
   const {
     photoFile,
     signature,
@@ -172,7 +178,7 @@ Parse.Cloud.define('postObjectsToClass', async (request) => {
     modules.Error.logError(err);
     return error;
   }
-});
+}));
 
 /** ******************************************
   POST OBJECTS TO CLASS WITH RELATION
@@ -185,7 +191,7 @@ Parse.Cloud.define('postObjectsToClass', async (request) => {
     loopParentID - Custom Form that the looped form originates from
     loop - bool t/f whether looped data contained in form
   ******************************************* */
-Parse.Cloud.define('postObjectsToClassWithRelation', (request) => new Promise((resolve, reject) => {
+Parse.Cloud.define('postObjectsToClassWithRelation', oncePerOfflineId((request) => new Promise((resolve, reject) => {
   const {
     parseParentClass,
     parseParentClassID,
@@ -230,10 +236,17 @@ Parse.Cloud.define('postObjectsToClassWithRelation', (request) => new Promise((r
     }
   });
 
-  // Add the residentIdForm as a value in the supplementaryForm
-  residentIdForm.id = String(parseParentClassID);
-
-  supplementaryForm.set('client', residentIdForm);
+  // Add the residentIdForm as a value in the supplementaryForm. An id made on
+  // the phone names nothing in Parse yet, so it is kept beside the record
+  // instead, for afterSupplementaryFormHook to link once the parent is saved.
+  const parentId = String(parseParentClassID);
+  const parentIsOfflineLocal = parentId.includes('PatientID-') || parentId.includes('AssetID-');
+  if (parentIsOfflineLocal) {
+    supplementaryForm.set('parseParentClassObjectIdOffline', parentId);
+  } else {
+    residentIdForm.id = parentId;
+    supplementaryForm.set('client', residentIdForm);
+  }
 
   if (loopParentID) {
     loopParentForm.id = String(loopParentID);
@@ -252,7 +265,7 @@ Parse.Cloud.define('postObjectsToClassWithRelation', (request) => new Promise((r
     // than awaited because this is a Promise executor, and an async executor
     // swallows rejections.
     const survey = services.organization
-      .stampOrganization(supplementaryForm, localObject, {
+      .stampOrganization(supplementaryForm, localObject, parentIsOfflineLocal ? null : {
         parseClass: parseParentClass, objectId: parseParentClassID,
       })
       .then(() => supplementaryForm.save()).then((result) => result).then(async (mainObject) => {
@@ -276,7 +289,7 @@ Parse.Cloud.define('postObjectsToClassWithRelation', (request) => new Promise((r
     modules.Error.logError(error);
     return reject(error);
   }
-}));
+})));
 
 /** ******************************************
   REMOVE OBJECTS

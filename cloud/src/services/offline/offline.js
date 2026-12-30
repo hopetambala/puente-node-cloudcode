@@ -1,5 +1,6 @@
 const { afterSurveyHouseholdHook, afterSupplementaryFormHook } = require('../post/hooks/afterSave');
 const post = require('../post/post');
+const saveOnce = require('../post/saveOnce');
 // Required directly rather than through services/index to avoid a require cycle.
 const Organization = require('../organization/organization');
 const { isUnsaved, failureMarker } = require('./failureMarker');
@@ -15,16 +16,6 @@ const mergeMetadataAsFallback = (localObject, metadata) => {
     }
   });
   return merged;
-};
-
-// A partially-failed batch stays queued on the device in full, so a retry
-// re-sends records that already saved. The offline id (objectIdOffline) is
-// the idempotency key: if a record with it already exists, return that
-// record instead of creating a duplicate.
-const findExistingOfflineRecord = (parseClass, objectIdOffline) => {
-  const query = new Parse.Query(parseClass);
-  query.equalTo('objectIdOffline', objectIdOffline);
-  return query.first({ useMasterKey: true });
 };
 
 // A save Parse refuses resolves UNDEFINED rather than rejecting — post.js ends
@@ -79,14 +70,10 @@ const postObjectsArray = async (data, metadata, category) => {
       delete localObject.objectId;
     }
 
-    if (localObject.objectIdOffline) {
-      const existing = await findExistingOfflineRecord(
-        record.parseClass, localObject.objectIdOffline,
-      );
-      if (existing) return existing;
-    }
-
-    return post.postObjectFactory('post', record, organizations);
+    // A partially-failed batch stays queued on the device in full, so a retry
+    // re-sends records that already saved.
+    return saveOnce(record.parseClass, localObject.objectIdOffline,
+      () => post.postObjectFactory('post', record, organizations));
   }));
 
   // `attempt` never rejects, so every entry is a saved record or a marker. The
@@ -120,14 +107,10 @@ const postObjectsWithRelationshipsArray = async (data, metadata, category) => {
       delete localObject.objectId;
     }
 
-    if (localObject.objectIdOffline) {
-      const existing = await findExistingOfflineRecord(
-        record.parseClass, localObject.objectIdOffline,
-      );
-      if (existing) return existing;
-    }
-
-    return post.postObjectFactory('post-relationship', record, organizations);
+    // A partially-failed batch stays queued on the device in full, so a retry
+    // re-sends records that already saved.
+    return saveOnce(record.parseClass, localObject.objectIdOffline,
+      () => post.postObjectFactory('post-relationship', record, organizations));
   }));
 
   // This catch WAS live (the Promise.all was awaited) and returned the Error
@@ -149,14 +132,10 @@ const postHouseholdArray = async (data, metadata, category) => {
       delete localObject.objectId;
     }
 
-    if (localObject.objectIdOffline) {
-      const existing = await findExistingOfflineRecord(
-        record.parseClass, localObject.objectIdOffline,
-      );
-      if (existing) return existing;
-    }
-
-    return post.postObjectFactory('post', record, organizations);
+    // A partially-failed batch stays queued on the device in full, so a retry
+    // re-sends records that already saved.
+    return saveOnce(record.parseClass, localObject.objectIdOffline,
+      () => post.postObjectFactory('post', record, organizations));
   }));
 
   return Promise.all(promises);
