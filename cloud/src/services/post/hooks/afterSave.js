@@ -31,6 +31,20 @@ const afterSurveyHouseholdHook = async (records) => {
   }
 };
 
+// The entries of a form with repeated questions are records of their own, tied
+// to the form by loopClient. They belong to the same parent as the form does.
+const linkLoopEntries = async (form, parent) => {
+  const entries = await new Parse.Query(form.className)
+    .equalTo('loopClient', form)
+    .limit(1000)
+    .find({ useMasterKey: true });
+  const unlinked = entries.filter((entry) => {
+    const client = entry.get('client');
+    return !client || client.id !== parent.id;
+  });
+  return Promise.all(unlinked.map((entry) => entry.save({ client: parent })));
+};
+
 const afterSupplementaryFormHook = async (records, parentClass = 'SurveyData') => {
   if (!Array.isArray(records)) return [];
   const data = records.map(async (record) => {
@@ -49,7 +63,9 @@ const afterSupplementaryFormHook = async (records, parentClass = 'SurveyData') =
       return supplementaryForm;
     }
     supplementaryForm.set('client', parent);
-    return supplementaryForm.save().catch((error) => console.error('Error: afterSupplementaryFormHook', error)); //eslint-disable-line
+    // Either failing reports the form as unsaved, so the phone keeps it and the
+    // next upload tries the links again.
+    return linkLoopEntries(supplementaryForm, parent).then(() => supplementaryForm.save()).catch((error) => console.error('Error: afterSupplementaryFormHook', error)); //eslint-disable-line
   });
 
   try {
