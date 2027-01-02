@@ -41,3 +41,8 @@ require('./src/definer/usage.definer');
  * Puente Data connector: read-only organization answers for Claude
  ******************************************** */
 require('./src/definer/dataConnector.definer');
+
+/** ********************************************
+ * Puente Manage's dashboard: counts for the member's own organization
+ ******************************************** */
+require('./src/definer/organizationDashboard.definer');
